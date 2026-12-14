@@ -51,8 +51,17 @@ Writes `recap.mp4` (1080×1920, silent). Knobs:
 | `--seconds 0.4` | 0.4 | seconds each photo is on screen |
 | `--target 15` | — | fit all photos into a 15s clip (overrides `--seconds`) |
 | `--crossfade 0.1` | 0 (hard cuts) | brief dissolve between photos |
+| `--caption "…"` | auto | override the overlay text |
+| `--month November` | from folder | month used in the default caption |
+| `--no-caption` | off | build without the text overlay |
 | `--aspect`/`--width`/`--height` | 9:16 / 1080×1920 | frame size |
 | `--fps 30` | 30 | frame rate |
+
+**Text overlay.** Every build burns a caption into the lower third —
+**"Tattoos people are getting removed in \<Month\>"** — with the month taken from
+the folder name (`2026-11` → November). It's bold white text in a translucent
+box so it stays readable over any photo. Change the wording with `--caption`, or
+turn it off with `--no-caption`.
 
 **4. Post.** Drop `recap.mp4` into Instagram/Facebook and add your music.
 
