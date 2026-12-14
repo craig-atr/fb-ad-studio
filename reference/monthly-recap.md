@@ -44,26 +44,37 @@ server on `127.0.0.1`.
 uv run tools/build_recap.py work/monthly-recap/2026-11
 ```
 
-Writes `recap.mp4` (1080×1920, silent). Knobs:
+Writes `recap.mp4` (1080×1920, silent) **and** `description.txt` (the post
+caption). Knobs:
 
 | Flag | Default | Effect |
 | --- | --- | --- |
 | `--seconds 0.4` | 0.4 | seconds each photo is on screen |
 | `--target 15` | — | fit all photos into a 15s clip (overrides `--seconds`) |
 | `--crossfade 0.1` | 0 (hard cuts) | brief dissolve between photos |
-| `--caption "…"` | auto | override the overlay text |
-| `--month November` | from folder | month used in the default caption |
-| `--no-caption` | off | build without the text overlay |
+| `--caption "…"` | auto | override the on-video overlay text |
+| `--month November` | from folder | month used in the caption and description |
+| `--no-caption` | off | build without the on-video overlay |
+| `--no-description` | off | skip writing `description.txt` |
+| `--description-seed foo` | folder name | re-roll the description wording |
 | `--aspect`/`--width`/`--height` | 9:16 / 1080×1920 | frame size |
 | `--fps 30` | 30 | frame rate |
 
-**Text overlay.** Every build burns a caption into the lower third —
+**On-video overlay.** Every build burns a caption into the lower third —
 **"Tattoos people are getting removed in \<Month\>"** — with the month taken from
-the folder name (`2026-11` → November). It's bold white text in a translucent
-box so it stays readable over any photo. Change the wording with `--caption`, or
-turn it off with `--no-caption`.
+the folder name (`2026-11` → November). It's bold **orange** text with a black
+outline and drop shadow so it stays readable over any photo. Change the wording
+with `--caption`, or turn it off with `--no-caption`.
 
-**4. Post.** Drop `recap.mp4` into Instagram/Facebook and add your music.
+**Post description.** Each build also writes `description.txt` — the ready-to-paste
+Instagram/Facebook caption (hook, SEO search terms, the "individually owned, not
+a chain" line, location, Book-Now CTA, and hashtags). The wording is **varied
+slightly each month** (seeded by the folder name, so it's stable per month but
+different month to month). Don't like a given month's phrasing? Re-roll it with
+`--description-seed <anything>`, or just edit the file.
+
+**4. Post.** Upload `recap.mp4` to Instagram/Facebook, add your music, and paste
+`description.txt` as the caption.
 
 ## Notes
 
@@ -71,3 +82,5 @@ turn it off with `--no-caption`.
   frame, so it still works — the UI just gives you control over the framing.
 - Crops are stored as fractions of each source image, so re-running the build at
   a different size (e.g. `1:1`) reuses the same framing.
+- To change the caption copy itself (hooks, hashtags, the offer), edit the
+  `DESC_*` lists near the top of `tools/build_recap.py`.

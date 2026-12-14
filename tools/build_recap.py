@@ -20,6 +20,10 @@ getting removed in <Month>", with the month read from the folder name
 (2026-11 -> November). Override it with --caption / --month, or drop it with
 --no-caption.
 
+It also writes <folder>/description.txt — the ready-to-paste Instagram/Facebook
+caption (SEO terms, location, Book-Now CTA, hashtags), with wording varied per
+month. Skip it with --no-description, re-roll it with --description-seed.
+
   uv run tools/build_recap.py work/monthly-recap/2026-11
   uv run tools/build_recap.py work/monthly-recap/2026-11 --seconds 0.3
   uv run tools/build_recap.py work/monthly-recap/2026-11 --target 15      # fit a 15s clip
@@ -34,7 +38,9 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import json
+import random
 import shutil
 import subprocess
 import sys
@@ -43,7 +49,7 @@ from pathlib import Path
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"}
 
-# Default caption template; {month} is filled from the folder name (e.g. 2026-11).
+# Default on-video caption template; {month} is filled from the folder name.
 CAPTION_TEMPLATE = "Tattoos people are getting removed in {month}"
 
 # Fonts tried in order for the overlay (first that exists wins). Bold reads best.
@@ -55,6 +61,82 @@ FONT_CANDIDATES = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
 ]
+
+# ---------------------------------------------------------------------------
+# Post description (the Instagram/Facebook caption written to description.txt).
+# The approved copy, with a few interchangeable pieces so each month reads a
+# little differently. Keep the SEO phrases, the "individually owned" line, the
+# location, the CTA and the hashtags — those stay for discoverability/brand.
+# ---------------------------------------------------------------------------
+DESC_HOOKS = [
+    "Out with the old. \U0001F44B",
+    "New month, fresh starts. \u2728",
+    "Second thoughts, meet second chances. \U0001F44B",
+    "Every tattoo has an exit plan. \U0001F44B",
+    "Making room for what's next. \u2728",
+]
+DESC_VERBS = [  # "...the unwanted tattoos people {verb} this month..."
+    "started fading",
+    "began saying goodbye to",
+    "started to let go of",
+    "decided to fade",
+]
+DESC_DESCRIPTORS = [
+    'Old names, impulse ink, and "what was I thinking" tattoos, all on their way out.',
+    "Exes, impulse decisions, and old faded ink \u2014 all getting a little lighter.",
+    "Names, symbols, and spur-of-the-moment ink, slowly fading away.",
+    "Tattoos people simply outgrew, finally on their way out.",
+]
+DESC_SEARCHES = [  # two example search phrases people actually type
+    ("how to remove a tattoo", "tattoo removal near me"),
+    ("laser tattoo removal near me", "does tattoo removal work"),
+    ("tattoo removal near me", "how many sessions to remove a tattoo"),
+    ("how to get rid of a tattoo", "laser tattoo removal near me"),
+]
+DESC_CTAS = [
+    "Book your free consultation",
+    "Start with a free consultation",
+    "Your fresh start begins with a free consultation",
+    "Book a free consultation",
+]
+DESC_HASHTAGS = (
+    "#lasertattooremoval #tattooremoval #tattooremovalnearme #removemytattoo "
+    "#unwantedtattoo #regrettattoo #tattooregret #tattooremovalbeforeandafter "
+    "#howtoremoveatattoo #wrenthamma #massachusettstattoo #norfolkcountyma "
+    "#bostontattoo #freshstart #cleanslate"
+)
+
+
+def build_description(month: str, seed_key: str) -> str:
+    """Assemble the post caption for `month`, varying the interchangeable parts.
+
+    Seeded by `seed_key` (the folder name, e.g. '2026-11') via a stable hash, so
+    a given month always produces the same text, but different months differ.
+    Pass a different seed_key to re-roll."""
+    seed = int(hashlib.sha1(seed_key.encode("utf-8")).hexdigest()[:12], 16)
+    rng = random.Random(seed)
+    hook = rng.choice(DESC_HOOKS)
+    verb = rng.choice(DESC_VERBS)
+    descriptor = rng.choice(DESC_DESCRIPTORS)
+    s1, s2 = rng.choice(DESC_SEARCHES)
+    cta = rng.choice(DESC_CTAS)
+    return (
+        f"{hook}\n\n"
+        f"Thinking about laser tattoo removal? Here's a look at the unwanted "
+        f"tattoos people {verb} this month at Atomic Tattoo Removal \u2014 your "
+        f"local laser tattoo removal studio in Wrentham, MA.\n\n"
+        f"{descriptor} If you've been searching \"{s1}\" or \"{s2},\" this is how "
+        f"it starts: a free consultation where we look at your tattoo, explain "
+        f"how laser removal works, and map out roughly how many sessions it may "
+        f"take.\n\n"
+        f"We're individually owned and operated \u2014 not a tattoo removal chain "
+        f"\u2014 so you work one-on-one with the person actually doing your "
+        f"treatment.\n"
+        f"\U0001F4CD Serving Wrentham, MA & the surrounding area "
+        f"(Norfolk County / Greater Boston)\n"
+        f"\U0001F449 {cta} \u2014 link in bio\n\n"
+        f"{DESC_HASHTAGS}\n"
+    )
 
 
 def month_from_folder(name: str) -> str | None:
@@ -245,6 +327,10 @@ def main() -> None:
                    help="Month name for the default caption (default: derived from the folder, e.g. 2026-11 -> November).")
     p.add_argument("--no-caption", action="store_true", help="Build without the text overlay.")
     p.add_argument("--font", default=None, help="Path to a .ttf for the caption (default: a system bold font).")
+    p.add_argument("--no-description", action="store_true",
+                   help="Skip writing the post caption to <folder>/description.txt.")
+    p.add_argument("--description-seed", default=None,
+                   help="Re-roll the description wording with a different seed (default: the folder name).")
     p.add_argument("--output", default=None, help="Output file (default <folder>/recap.mp4).")
     args = p.parse_args()
 
@@ -262,21 +348,21 @@ def main() -> None:
             raise SystemExit(f"No photos to build. Add images to {folder / 'photos'}.")
         seconds = args.target / n
 
-    # Resolve the caption (on by default). Explicit --caption wins; otherwise fill
-    # the template with the month from --month or the folder name.
+    month = args.month or month_from_folder(folder.name)
+
+    # Resolve the on-video caption (on by default). Explicit --caption wins;
+    # otherwise fill the template with the month.
     caption: str | None
     if args.no_caption:
         caption = None
     elif args.caption:
         caption = args.caption
+    elif month:
+        caption = CAPTION_TEMPLATE.format(month=month)
     else:
-        month = args.month or month_from_folder(folder.name)
-        if month:
-            caption = CAPTION_TEMPLATE.format(month=month)
-        else:
-            caption = None
-            print(f"NOTE: could not read a month from folder name {folder.name!r}; "
-                  "building without caption. Pass --month or --caption.")
+        caption = None
+        print(f"NOTE: could not read a month from folder name {folder.name!r}; "
+              "building without caption. Pass --month or --caption.")
 
     font = find_font(args.font) if caption else None
     if caption and args.font and font is None:
@@ -284,6 +370,18 @@ def main() -> None:
 
     output = Path(args.output).resolve() if args.output else folder / "recap.mp4"
     build(folder, seconds, args.width, args.height, args.fps, args.crossfade, output, caption, font)
+
+    # Write the ready-to-paste Instagram/Facebook caption, varied per month.
+    if not args.no_description:
+        if month:
+            desc_path = folder / "description.txt"
+            desc_path.write_text(
+                build_description(month, args.description_seed or folder.name),
+                encoding="utf-8",
+            )
+            print(f"Post description -> {desc_path}")
+        else:
+            print("NOTE: no month known, skipping description.txt. Pass --month to generate it.")
 
 
 if __name__ == "__main__":
